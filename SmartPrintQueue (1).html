@@ -1,0 +1,1025 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>Smart Print Queue System</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --ink:#1a1a2e;--paper:#f5f0e8;--paper2:#ede8de;
+  --accent:#e63946;--blue:#457b9d;--green:#2d6a4f;--amber:#e9c46a;
+  --mono:'Courier New',monospace;--sans:'Segoe UI',sans-serif;
+}
+body{font-family:var(--sans);background:var(--paper);color:var(--ink);min-height:100vh}
+.page{display:none;min-height:100vh}
+.page.active{display:block}
+
+.hdr{background:var(--ink);border-bottom:2.5px solid var(--accent);padding:11px 22px;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:10}
+.hdr-title{font-family:var(--mono);font-size:13px;color:#f5f0e8;letter-spacing:.05em}
+.hdr-sub{font-family:var(--mono);font-size:10px;color:#666;margin-top:2px}
+.hdr-right{display:flex;gap:7px;align-items:center}
+.nav-btn{font-family:var(--mono);font-size:10px;padding:5px 12px;border:1px solid #444;color:#888;background:transparent;cursor:pointer;transition:all .15s}
+.nav-btn:hover,.nav-btn.on{border-color:var(--accent);color:var(--accent)}
+.user-tag{font-family:var(--mono);font-size:11px;color:#ccc;padding:4px 10px;border:1px solid #555}
+
+.btn{font-family:var(--mono);font-size:12px;padding:10px 18px;border:none;cursor:pointer;transition:all .15s;letter-spacing:.04em}
+.btn-primary{background:var(--ink);color:var(--paper);width:100%}
+.btn-primary:hover{background:var(--accent)}
+.btn-cancel{background:var(--paper2);color:var(--ink);border:1.5px solid var(--ink)}
+.btn-cancel:hover{background:var(--ink);color:var(--paper)}
+.btn-green{background:var(--green);color:#fff}
+.btn-green:hover{background:#1b4a2e}
+.btn-red{background:var(--accent);color:#fff}
+.btn-red:hover{opacity:.85}
+.btn-blue{background:var(--blue);color:#fff}
+.btn-blue:hover{opacity:.85}
+.btn-sm{font-size:10px;padding:6px 12px}
+
+.field{margin-bottom:12px}
+.field label{font-family:var(--mono);font-size:10px;letter-spacing:.1em;color:#777;display:block;margin-bottom:4px;text-transform:uppercase}
+.field input,.field select{width:100%;padding:8px 10px;border:1.5px solid #ccc;background:var(--paper);font-family:var(--mono);font-size:12px;color:var(--ink);outline:none;transition:border-color .15s}
+.field input:focus,.field select:focus{border-color:var(--ink)}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+
+.panel{background:#fff;border:1.5px solid var(--ink);margin-bottom:14px}
+.panel-hdr{background:var(--paper2);border-bottom:1.5px solid var(--ink);padding:9px 14px;font-family:var(--mono);font-size:10px;letter-spacing:.1em;display:flex;align-items:center;gap:8px}
+.panel-hdr .ph-right{margin-left:auto;font-size:10px;color:#999}
+.panel-body{padding:14px}
+.dot{width:8px;height:8px;border-radius:50%;display:inline-block;flex-shrink:0}
+
+/* LOGIN */
+.login-outer{min-height:calc(100vh - 54px);display:flex;align-items:center;justify-content:center;padding:40px;background:repeating-linear-gradient(45deg,transparent,transparent 38px,rgba(0,0,0,.018) 38px,rgba(0,0,0,.018) 76px)}
+.login-card{width:360px;background:#fff;border:2px solid var(--ink)}
+.login-card-hdr{background:var(--ink);padding:14px 20px;display:flex;align-items:center;gap:10px}
+.login-card-hdr span{font-family:var(--mono);font-size:12px;color:var(--paper);letter-spacing:.08em}
+.login-body{padding:24px}
+.err-msg{font-family:var(--mono);font-size:11px;color:var(--accent);margin-bottom:10px;display:none;padding:8px 10px;background:#fff0f0;border:1px solid #fcc}
+.login-hint{font-family:var(--mono);font-size:10px;color:#aaa;text-align:center;margin-top:12px;line-height:1.8}
+
+/* DASHBOARD */
+.stats-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:14px 20px 0}
+.stat-card{background:#fff;border:1px solid #ddd;padding:10px 8px;text-align:center}
+.stat-num{font-family:var(--mono);font-size:22px;font-weight:700;color:var(--ink)}
+.stat-lbl{font-family:var(--mono);font-size:9px;color:#999;margin-top:2px;letter-spacing:.04em}
+.dash-layout{display:grid;grid-template-columns:1fr 1fr;gap:16px;padding:14px 20px}
+
+/* DROP ZONE */
+.drop-zone{border:2px dashed #bbb;padding:24px 14px;text-align:center;background:var(--paper);cursor:pointer;transition:all .2s;position:relative;margin-bottom:10px}
+.drop-zone.over{border-color:var(--blue);background:#eef5ff}
+.drop-zone.has-file{border-color:var(--green);background:#eaf7f0;border-style:solid}
+.drop-zone input[type=file]{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%}
+.dz-icon{width:40px;height:40px;margin:0 auto 9px;background:var(--paper2);border:1.5px solid #ccc;display:flex;align-items:center;justify-content:center}
+.dz-icon svg{width:21px;height:21px;stroke:var(--ink);fill:none;stroke-width:1.5}
+.dz-title{font-family:var(--mono);font-size:12px;font-weight:700;margin-bottom:3px}
+.dz-sub{font-family:var(--mono);font-size:10px;color:#888}
+
+.file-chip{display:none;align-items:center;gap:10px;padding:9px 12px;background:var(--paper);border:1px solid #ddd;margin-bottom:8px}
+.chip-ico{width:32px;height:32px;background:#fff;border:1px solid #ddd;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.chip-ico svg{width:17px;height:17px;stroke:var(--accent);fill:none;stroke-width:1.5}
+.chip-name{font-family:var(--mono);font-size:11px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1}
+.chip-size{font-family:var(--mono);font-size:10px;color:#888}
+.chip-rm{margin-left:auto;background:none;border:none;cursor:pointer;color:#bbb;font-size:17px;padding:0 3px;flex-shrink:0}
+.chip-rm:hover{color:var(--accent)}
+
+.preview-box{background:#f8f8f8;border:1px solid #e8e8e8;padding:12px;text-align:center;min-height:90px;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:6px;margin-bottom:10px}
+.preview-box img{max-width:100%;max-height:120px;object-fit:contain;border:1px solid #ddd}
+.pdf-thumb{width:52px;height:70px;background:#fff;border:1px solid #ccc;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+.pdf-thumb svg{width:22px;height:22px;stroke:var(--accent);fill:none;stroke-width:1.5}
+.pdf-thumb-lbl{font-family:var(--mono);font-size:8px;color:var(--accent);font-weight:700}
+.preview-cap{font-family:var(--mono);font-size:10px;color:#aaa}
+
+.cost-bar{background:var(--paper2);border:1px solid #ddd;padding:9px 14px;display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+.cost-lbl{font-family:var(--mono);font-size:10px;color:#888}
+.cost-val{font-family:var(--mono);font-size:20px;font-weight:700;color:var(--ink)}
+
+.tag{display:inline-block;padding:2px 7px;font-family:var(--mono);font-size:9px;border-radius:1px}
+.tag-pdf{background:#fde8e8;color:#7c1c1c}
+.tag-img{background:#e8f0fe;color:#0c447c}
+.tag-doc{background:#e8f5e9;color:#1b5e20}
+.tag-paid{background:#d4edda;color:#155724}
+.tag-processing{background:#cce5ff;color:#004085}
+.tag-done{background:#d1ecf1;color:#0c5460}
+.tag-urgent{background:#f8d7da;color:#721c24}
+.tag-normal{background:#e2e3e5;color:#383d41}
+
+.tbl-wrap{max-height:340px;overflow-y:auto}
+.req-tbl{width:100%;border-collapse:collapse;font-size:12px}
+.req-tbl th{background:var(--paper2);font-family:var(--mono);font-size:9px;letter-spacing:.04em;padding:7px 8px;text-align:left;border-bottom:1px solid #ddd;white-space:nowrap}
+.req-tbl td{padding:7px 8px;border-bottom:1px solid #f0f0f0;vertical-align:middle}
+.req-tbl tr:last-child td{border-bottom:none}
+.req-tbl tr:hover td{background:#fafafa}
+
+/* QUEUE PAGE */
+.queue-layout{display:grid;grid-template-columns:320px 1fr;gap:16px;padding:14px 20px}
+.ctrl-col{display:flex;flex-direction:column;gap:14px}
+
+.algo-tabs{display:grid;grid-template-columns:1fr 1fr 1fr;margin-bottom:10px}
+.algo-tab{padding:7px 4px;text-align:center;font-family:var(--mono);font-size:9px;cursor:pointer;border:1px solid #ddd;background:var(--paper);transition:all .15s}
+.algo-tab.on{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+
+.info-box{background:#e8f4ff;border-left:3px solid var(--blue);padding:8px 11px;font-family:var(--mono);font-size:10px;color:#2c4a6b;margin-bottom:10px;line-height:1.6}
+
+.bfs-wrap{display:flex;gap:5px;flex-wrap:wrap;padding:9px;background:var(--paper);border:1px solid #ddd;margin-bottom:10px;min-height:46px;align-items:center}
+.bfs-node{width:32px;height:32px;border-radius:50%;border:2px solid var(--ink);display:flex;align-items:center;justify-content:center;font-family:var(--mono);font-size:9px;font-weight:700;background:#fff;transition:all .35s}
+.bfs-node.visited{background:var(--ink);color:var(--paper)}
+.bfs-node.current{background:var(--accent);color:#fff;border-color:var(--accent)}
+
+.kruskal-wrap{background:var(--paper);border:1px solid #ddd;margin-bottom:10px}
+
+.queue-list-wrap{max-height:500px;overflow-y:auto;padding:12px}
+.queue-item{border:1px solid #eee;padding:10px 12px;margin-bottom:8px;display:flex;align-items:center;gap:10px;transition:border-color .15s}
+.queue-item:hover{border-color:#bbb}
+.queue-item.processing{border-left:3px solid var(--blue);background:#f0f7ff}
+.queue-item.done{opacity:.45}
+.queue-item.highlight{background:#fffce0;border-color:var(--amber)}
+.qi-num{font-family:var(--mono);font-size:15px;font-weight:700;color:#d0d0d0;min-width:22px;text-align:center}
+.qi-main{flex:1;min-width:0}
+.qi-name{font-size:13px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qi-meta{font-family:var(--mono);font-size:10px;color:#999;margin-top:2px}
+.qi-right{text-align:right;flex-shrink:0}
+.qi-cost{font-family:var(--mono);font-size:13px;font-weight:700}
+.prog-wrap{background:#eee;height:3px;margin-top:5px}
+.prog-bar{height:3px;background:var(--blue);transition:width .4s}
+
+.search-row{display:flex;gap:8px;margin-bottom:8px}
+.search-row input{flex:1;padding:8px 10px;border:1.5px solid #ccc;background:var(--paper);font-family:var(--mono);font-size:12px;color:var(--ink);outline:none}
+.search-row input:focus{border-color:var(--ink)}
+.search-res{font-family:var(--mono);font-size:11px;color:#888;min-height:16px}
+
+.overlay{display:none;position:fixed;inset:0;background:rgba(26,26,46,.72);z-index:500;align-items:center;justify-content:center}
+.overlay.show{display:flex}
+.modal{background:#fff;border:2px solid var(--ink);width:330px;max-width:94vw}
+.modal-hdr{background:var(--ink);color:var(--paper);padding:14px 18px;font-family:var(--mono);font-size:11px;letter-spacing:.08em}
+.modal-body{padding:18px}
+.modal-body p{font-size:13px;color:#555;line-height:1.6;margin-bottom:4px}
+.modal-amount{font-family:var(--mono);font-size:26px;font-weight:700;text-align:center;padding:13px;background:var(--paper);border:1px solid #ddd;margin:12px 0}
+.modal-det{font-family:var(--mono);font-size:10px;color:#aaa;text-align:center;margin-bottom:14px}
+.modal-footer{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.modal-footer .btn{width:100%}
+
+.toast{position:fixed;bottom:18px;right:18px;color:#fff;font-family:var(--mono);font-size:12px;padding:10px 18px;z-index:999;opacity:0;transform:translateY(8px);transition:all .3s;pointer-events:none}
+.toast.show{opacity:1;transform:translateY(0)}
+.empty{text-align:center;padding:28px 16px;color:#ccc;font-family:var(--mono);font-size:11px;line-height:1.9}
+</style>
+</head>
+<body>
+
+<!-- ===== PAGE 1: LOGIN ===== -->
+<div id="pg-login" class="page active">
+  <div class="hdr">
+    <div>
+      <div class="hdr-title">SMART PRINT QUEUE SYSTEM v2.1</div>
+      <div class="hdr-sub">COLLEGE STATIONERY &nbsp;|&nbsp; BFS &middot; A* &middot; KRUSKAL</div>
+    </div>
+  </div>
+  <div class="login-outer">
+    <div class="login-card">
+      <div class="login-card-hdr">
+        <div class="dot" style="background:var(--accent)"></div>
+        <span>STUDENT LOGIN</span>
+      </div>
+      <div class="login-body">
+        <div class="field">
+          <label>Roll Number</label>
+          <input type="text" id="rollInput" placeholder="e.g. CS001" autocomplete="off"/>
+        </div>
+        <div class="field">
+          <label>Password</label>
+          <input type="password" id="passInput" placeholder="password"/>
+        </div>
+        <div class="err-msg" id="loginErr">Wrong roll number or password. Try CS001 / 1234</div>
+        <button class="btn btn-primary" id="loginBtn">LOGIN &rarr;</button>
+        <div class="login-hint">
+          CS001 / 1234 &nbsp;&nbsp; CS002 / 5678 &nbsp;&nbsp; CS003 / abcd
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== PAGE 2: DASHBOARD ===== -->
+<div id="pg-dash" class="page">
+  <div class="hdr">
+    <div>
+      <div class="hdr-title">DASHBOARD</div>
+      <div class="hdr-sub" id="dashSub">STUDENT: ---</div>
+    </div>
+    <div class="hdr-right">
+      <span class="user-tag" id="dashBadge"></span>
+      <button class="nav-btn on" id="dashNavSubmit">SUBMIT</button>
+      <button class="nav-btn" id="dashNavQueue">QUEUE</button>
+      <button class="nav-btn" id="dashNavLogout">LOGOUT</button>
+    </div>
+  </div>
+
+  <div class="stats-grid">
+    <div class="stat-card"><div class="stat-num" id="sTotal">0</div><div class="stat-lbl">MY REQUESTS</div></div>
+    <div class="stat-card"><div class="stat-num" id="sPaid">0</div><div class="stat-lbl">PAID</div></div>
+    <div class="stat-card"><div class="stat-num" id="sQueue">0</div><div class="stat-lbl">IN QUEUE</div></div>
+    <div class="stat-card"><div class="stat-num" id="sCost">&#8377;0</div><div class="stat-lbl">SPENT</div></div>
+  </div>
+
+  <div class="dash-layout">
+    <div style="display:flex;flex-direction:column">
+
+      <div class="panel">
+        <div class="panel-hdr"><div class="dot" style="background:var(--accent)"></div>UPLOAD DOCUMENT</div>
+        <div class="panel-body">
+          <div class="drop-zone" id="dropZone">
+            <input type="file" id="fileInput" accept=".pdf,.png,.jpg,.jpeg,.doc,.docx"/>
+            <div class="dz-icon">
+              <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+            </div>
+            <div class="dz-title" id="dzTitle">Drop file here or click to browse</div>
+            <div class="dz-sub" id="dzSub">PDF, PNG, JPG, DOC, DOCX &mdash; max 20 MB</div>
+          </div>
+          <div class="file-chip" id="fileChip">
+            <div class="chip-ico">
+              <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+            </div>
+            <div style="flex:1;min-width:0">
+              <div class="chip-name" id="chipName">—</div>
+              <div class="chip-size" id="chipSize">—</div>
+            </div>
+            <button class="chip-rm" id="removeBtn">&#10005;</button>
+          </div>
+          <div class="preview-box" id="previewBox">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#ccc" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+            <span class="preview-cap">File preview appears here</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-hdr"><div class="dot" style="background:var(--blue)"></div>PRINT SETTINGS</div>
+        <div class="panel-body">
+          <div class="field"><label>Document Name</label><input type="text" id="docName" placeholder="e.g. Lab Report"/></div>
+          <div class="row2">
+            <div class="field"><label>Pages</label><input type="number" id="pages" value="5" min="1" max="500"/></div>
+            <div class="field"><label>Copies</label><input type="number" id="copies" value="1" min="1" max="20"/></div>
+          </div>
+          <div class="row2">
+            <div class="field"><label>Print Type</label>
+              <select id="ptype"><option>Black &amp; White</option><option>Color</option></select>
+            </div>
+            <div class="field"><label>Paper Size</label>
+              <select id="psize"><option>A4</option><option>A3</option><option>Letter</option></select>
+            </div>
+          </div>
+          <div class="field"><label>Priority</label>
+            <select id="priority"><option>Normal</option><option>Urgent</option></select>
+          </div>
+          <div class="cost-bar">
+            <span class="cost-lbl">ESTIMATED COST</span>
+            <span class="cost-val" id="costEst">&#8377;5.00</span>
+          </div>
+          <button class="btn btn-primary" id="submitBtn">SUBMIT &amp; PAY &rarr;</button>
+        </div>
+      </div>
+
+    </div>
+
+    <div>
+      <div class="panel" style="height:100%">
+        <div class="panel-hdr"><div class="dot" style="background:var(--green)"></div>MY PRINT REQUESTS</div>
+        <div class="tbl-wrap">
+          <table class="req-tbl">
+            <thead>
+              <tr><th>ID</th><th>Document</th><th>File</th><th>Pages</th><th>Type</th><th>Priority</th><th>Cost</th><th>Status</th></tr>
+            </thead>
+            <tbody id="myReqBody">
+              <tr><td colspan="8"><div class="empty">No requests yet.</div></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== PAGE 3: QUEUE MANAGEMENT ===== -->
+<div id="pg-queue" class="page">
+  <div class="hdr">
+    <div>
+      <div class="hdr-title">QUEUE MANAGEMENT</div>
+      <div class="hdr-sub">BFS (FCFS) &nbsp;&middot;&nbsp; A* OPTIMIZED &nbsp;&middot;&nbsp; KRUSKAL MST</div>
+    </div>
+    <div class="hdr-right">
+      <span class="user-tag" id="queueBadge"></span>
+      <button class="nav-btn" id="queueNavDash">SUBMIT</button>
+      <button class="nav-btn on" id="queueNavQueue">QUEUE</button>
+      <button class="nav-btn" id="queueNavLogout">LOGOUT</button>
+    </div>
+  </div>
+
+  <div class="queue-layout">
+    <div class="ctrl-col">
+
+      <div class="panel">
+        <div class="panel-hdr"><div class="dot" style="background:var(--amber)"></div>ALGORITHM CONTROL</div>
+        <div class="panel-body">
+          <div class="algo-tabs">
+            <div class="algo-tab on" id="tabBFS">BFS (FCFS)</div>
+            <div class="algo-tab" id="tabAstar">A* OPTIMIZED</div>
+            <div class="algo-tab" id="tabKruskal">KRUSKAL MST</div>
+          </div>
+          <div class="info-box" id="algoInfo">BFS processes jobs in arrival order — first come, first served. Each request is a node visited in queue order.</div>
+
+          <div id="bfsSection">
+            <div style="font-family:var(--mono);font-size:10px;color:#888;margin-bottom:5px;letter-spacing:.04em">NODE TRAVERSAL</div>
+            <div class="bfs-wrap" id="bfsWrap">
+              <span style="font-family:var(--mono);font-size:10px;color:#ccc">No nodes yet</span>
+            </div>
+          </div>
+
+          <div id="kruskalSection" style="display:none">
+            <div style="font-family:var(--mono);font-size:10px;color:#888;margin-bottom:5px;letter-spacing:.04em">MST GRAPH — nodes=jobs, edges=switching cost</div>
+            <div class="kruskal-wrap">
+              <canvas id="kruskalCanvas" width="290" height="188"></canvas>
+            </div>
+          </div>
+
+          <div style="display:flex;gap:8px;margin-top:4px">
+            <button class="btn btn-red btn-sm" style="flex:1" id="runBtn">&#9654; RUN ALGORITHM</button>
+            <button class="btn btn-cancel btn-sm" id="resetBtn">RESET</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel" id="mstPanel" style="display:none">
+        <div class="panel-hdr"><div class="dot" style="background:var(--green)"></div>KRUSKAL MST RESULT</div>
+        <div class="panel-body" id="mstResult" style="font-family:var(--mono);font-size:11px;line-height:1.8;color:#444"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-hdr"><div class="dot" style="background:var(--blue)"></div>SEARCH REQUEST</div>
+        <div class="panel-body">
+          <div class="search-row">
+            <input type="text" id="searchInput" placeholder="Roll no., doc name or ID..."/>
+            <button class="btn btn-blue btn-sm" id="searchBtn">FIND</button>
+          </div>
+          <div class="search-res" id="searchRes"></div>
+        </div>
+      </div>
+
+    </div>
+
+    <div>
+      <div class="panel">
+        <div class="panel-hdr">
+          <div class="dot" style="background:var(--accent)"></div>
+          PRINT QUEUE
+          <span class="ph-right" id="qCount">0 ITEMS</span>
+        </div>
+        <div class="queue-list-wrap" id="queueList">
+          <div class="empty">Queue is empty.<br>Go to Dashboard and submit a paid request.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== PAYMENT MODAL ===== -->
+<div class="overlay" id="payOverlay">
+  <div class="modal">
+    <div class="modal-hdr">PAYMENT CONFIRMATION</div>
+    <div class="modal-body">
+      <p>Confirm payment. Amount will be deducted from your college wallet.</p>
+      <div class="modal-amount" id="modalAmt">&#8377;0.00</div>
+      <div class="modal-det" id="modalDet"></div>
+      <div class="modal-footer">
+        <button class="btn btn-cancel" id="cancelPayBtn">CANCEL</button>
+        <button class="btn btn-green" id="confirmPayBtn">CONFIRM PAYMENT</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ================================================================
+// ALL FUNCTIONS DEFINED FIRST, EVENT LISTENERS ATTACHED AT BOTTOM
+// ================================================================
+
+// ── DATA ─────────────────────────────────────────────────────
+var USERS = { 'CS001':'1234', 'CS002':'5678', 'CS003':'abcd' };
+var currentUser = null;
+var requests    = [];
+var qCounter    = 1;
+var uploadedFile= null;
+var currentAlgo = 'bfs';
+var algoRunning = false;
+var pendingReq  = null;
+
+// ── CORE HELPERS ─────────────────────────────────────────────
+function ge(id){ return document.getElementById(id); }
+
+function showToast(msg, err) {
+  var t = ge('toast');
+  t.textContent = msg;
+  t.style.background = err ? 'var(--accent)' : 'var(--green)';
+  t.classList.add('show');
+  setTimeout(function(){ t.classList.remove('show'); }, 2800);
+}
+
+function fmtSize(b) {
+  if(b < 1024) return b + ' B';
+  if(b < 1048576) return (b/1024).toFixed(1) + ' KB';
+  return (b/1048576).toFixed(1) + ' MB';
+}
+
+function calcCost() {
+  var p = parseInt(ge('pages').value) || 1;
+  var c = parseInt(ge('copies').value) || 1;
+  var t = ge('ptype').value;
+  var s = ge('psize').value;
+  var rate = (t === 'Color') ? 5 : 1;
+  if(s === 'A3') rate = rate * 1.5;
+  return (p * c * rate).toFixed(2);
+}
+
+function updateCostEst() {
+  ge('costEst').innerHTML = '&#8377;' + calcCost();
+}
+
+// ── BUILD REQUEST OBJECT ──────────────────────────────────────
+function buildReq(user, docName, ext, pages, copies, type, size, priority, ts) {
+  var rate = (type === 'Color') ? 5 : 1;
+  if(size === 'A3') rate = rate * 1.5;
+  var cost = (pages * copies * rate).toFixed(2);
+  var id   = 'PR' + String(qCounter++).padStart(3, '0');
+  return {
+    id: id, user: user, docName: docName, ext: ext,
+    pages: pages, copies: copies, type: type, size: size,
+    priority: priority, cost: cost, status: 'Paid',
+    ts: ts || Date.now()
+  };
+}
+
+// ── TAG HELPERS ───────────────────────────────────────────────
+function extTag(e) {
+  e = (e || '').toUpperCase();
+  if(e === 'PDF') return '<span class="tag tag-pdf">PDF</span>';
+  if(e === 'PNG' || e === 'JPG' || e === 'JPEG') return '<span class="tag tag-img">' + e + '</span>';
+  return '<span class="tag tag-doc">' + e + '</span>';
+}
+function prioTag(p) {
+  return p === 'Urgent'
+    ? '<span class="tag tag-urgent">URGENT</span>'
+    : '<span class="tag tag-normal">NORMAL</span>';
+}
+function statusTag(s) {
+  var m = { Paid:'tag-paid', Processing:'tag-processing', Done:'tag-done' };
+  return '<span class="tag ' + (m[s]||'tag-paid') + '">' + s.toUpperCase() + '</span>';
+}
+
+// ── PAGE NAVIGATION ───────────────────────────────────────────
+function goPage(name) {
+  ge('pg-login').classList.remove('active');
+  ge('pg-dash').classList.remove('active');
+  ge('pg-queue').classList.remove('active');
+  ge('pg-' + name).classList.add('active');
+  if(name === 'dash')  { updateStats(); renderMyRequests(); }
+  if(name === 'queue') { renderQueue(); }
+}
+
+// ── AUTH ─────────────────────────────────────────────────────
+function doLogin() {
+  var roll = ge('rollInput').value.trim().toUpperCase();
+  var pass = ge('passInput').value;
+  if(USERS[roll] && USERS[roll] === pass) {
+    currentUser = roll;
+    ge('loginErr').style.display = 'none';
+    ge('dashSub').textContent    = 'STUDENT: ' + roll;
+    ge('dashBadge').textContent  = roll;
+    ge('queueBadge').textContent = roll;
+    updateStats();
+    renderMyRequests();
+    goPage('dash');
+  } else {
+    ge('loginErr').style.display = 'block';
+  }
+}
+
+function doLogout() {
+  currentUser = null;
+  ge('rollInput').value = '';
+  ge('passInput').value = '';
+  goPage('login');
+}
+
+// ── FILE UPLOAD ───────────────────────────────────────────────
+function handleFile(file) {
+  if(!file) return;
+  if(file.size > 20 * 1024 * 1024) { showToast('File too large (max 20MB)', true); return; }
+  if(!/\.(pdf|png|jpg|jpeg|doc|docx)$/i.test(file.name)) { showToast('Unsupported file type', true); return; }
+  uploadedFile = file;
+  ge('chipName').textContent = file.name;
+  ge('chipSize').textContent = fmtSize(file.size);
+  ge('fileChip').style.display = 'flex';
+  ge('dropZone').classList.add('has-file');
+  ge('dzTitle').textContent = 'File ready to print';
+  ge('dzSub').textContent   = file.name;
+  if(!ge('docName').value) ge('docName').value = file.name.replace(/\.[^.]+$/, '');
+  showPreview(file);
+}
+
+function showPreview(file) {
+  var box = ge('previewBox');
+  box.innerHTML = '';
+  if(file.type.startsWith('image/')) {
+    var img = document.createElement('img');
+    img.src = URL.createObjectURL(file);
+    box.appendChild(img);
+    var cap = document.createElement('span');
+    cap.className   = 'preview-cap';
+    cap.textContent = 'Image preview';
+    box.appendChild(cap);
+  } else if(file.type === 'application/pdf') {
+    box.innerHTML = '<div class="pdf-thumb"><svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg><div class="pdf-thumb-lbl">PDF</div></div><span class="preview-cap">' + file.name + '</span>';
+  } else {
+    box.innerHTML = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#999" stroke-width="1.5"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg><span class="preview-cap">' + file.name + '</span>';
+  }
+}
+
+function resetUpload() {
+  uploadedFile = null;
+  ge('fileChip').style.display = 'none';
+  ge('dropZone').classList.remove('has-file');
+  ge('dzTitle').textContent = 'Drop file here or click to browse';
+  ge('dzSub').textContent   = 'PDF, PNG, JPG, DOC, DOCX — max 20 MB';
+  ge('previewBox').innerHTML = '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#ccc" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg><span class="preview-cap">File preview appears here</span>';
+  ge('fileInput').value = '';
+}
+
+// ── PAYMENT MODAL ─────────────────────────────────────────────
+function openPayModal() {
+  var name = ge('docName').value.trim();
+  if(!name)         { showToast('Enter a document name', true);     return; }
+  if(!uploadedFile) { showToast('Please upload a file first', true); return; }
+  var p    = parseInt(ge('pages').value)   || 1;
+  var c    = parseInt(ge('copies').value)  || 1;
+  var type = ge('ptype').value;
+  var size = ge('psize').value;
+  var prio = ge('priority').value;
+  var ext  = uploadedFile.name.split('.').pop().toUpperCase();
+  var cost = calcCost();
+  pendingReq = { user:currentUser, docName:name, ext:ext, pages:p, copies:c, type:type, size:size, priority:prio };
+  ge('modalAmt').innerHTML  = '&#8377;' + cost;
+  ge('modalDet').textContent = name + ' | ' + p + 'p x' + c + ' | ' + type + ' | ' + prio;
+  ge('payOverlay').classList.add('show');
+}
+
+function closeModal() {
+  ge('payOverlay').classList.remove('show');
+  pendingReq = null;
+}
+
+function confirmPay() {
+  if(!pendingReq) return;
+  var r = buildReq(pendingReq.user, pendingReq.docName, pendingReq.ext,
+                   pendingReq.pages, pendingReq.copies, pendingReq.type,
+                   pendingReq.size, pendingReq.priority);
+  requests.push(r);
+  closeModal();
+  ge('docName').value = '';
+  ge('pages').value   = 5;
+  ge('copies').value  = 1;
+  resetUpload();
+  updateStats();
+  renderMyRequests();
+  showToast('Payment confirmed! Request added to queue.');
+}
+
+// ── DASHBOARD ─────────────────────────────────────────────────
+function updateStats() {
+  var mine  = requests.filter(function(r){ return r.user === currentUser; });
+  var paid  = mine.filter(function(r){ return r.status !== 'Pending'; }).length;
+  var inq   = mine.filter(function(r){ return r.status === 'Paid' || r.status === 'Processing'; }).length;
+  var spent = mine.reduce(function(a,r){ return a + parseFloat(r.cost); }, 0);
+  ge('sTotal').textContent = mine.length;
+  ge('sPaid').textContent  = paid;
+  ge('sQueue').textContent = inq;
+  ge('sCost').innerHTML    = '&#8377;' + Math.round(spent);
+}
+
+function renderMyRequests() {
+  var mine = requests.filter(function(r){ return r.user === currentUser; }).reverse();
+  var tbody = ge('myReqBody');
+  if(!mine.length) {
+    tbody.innerHTML = '<tr><td colspan="8"><div class="empty">No requests yet.<br>Submit your first print job above.</div></td></tr>';
+    return;
+  }
+  tbody.innerHTML = mine.map(function(r){
+    return '<tr>' +
+      '<td style="font-family:var(--mono);font-size:10px">' + r.id + '</td>' +
+      '<td style="max-width:120px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + r.docName + '</td>' +
+      '<td>' + extTag(r.ext) + '</td>' +
+      '<td style="font-family:var(--mono);font-size:11px">' + r.pages + '&times;' + r.copies + '</td>' +
+      '<td style="font-size:11px">' + (r.type === 'Color' ? 'Color' : 'B&W') + '</td>' +
+      '<td>' + prioTag(r.priority) + '</td>' +
+      '<td style="font-family:var(--mono);font-size:12px;font-weight:700">&#8377;' + r.cost + '</td>' +
+      '<td>' + statusTag(r.status) + '</td>' +
+    '</tr>';
+  }).join('');
+}
+
+// ── ALGORITHMS ────────────────────────────────────────────────
+function getQueue() {
+  return requests.filter(function(r){ return r.status === 'Paid' || r.status === 'Processing' || r.status === 'Done'; });
+}
+
+function astarScore(r) {
+  var urgency  = r.priority === 'Urgent' ? -60 : 0;
+  var pageWt   = r.pages * (r.type === 'Color' ? 3 : 1) * r.copies;
+  var wait     = -(Date.now() - r.ts) / 60000;
+  return pageWt + urgency + wait;
+}
+
+function kruskalMST(queue) {
+  var n = queue.length;
+  if(n <= 1) return { order: queue, mstEdges: [] };
+  var edges = [];
+  var i, j;
+  for(i = 0; i < n; i++) {
+    for(j = i + 1; j < n; j++) {
+      var pd = Math.abs(queue[i].pages - queue[j].pages);
+      var pp = (queue[i].priority === queue[j].priority) ? 0 : 10;
+      var tp = (queue[i].type === queue[j].type) ? 0 : 5;
+      edges.push({ u:i, v:j, w: pd + pp + tp });
+    }
+  }
+  edges.sort(function(a,b){ return a.w - b.w; });
+
+  var parent = [];
+  var rank   = [];
+  for(i = 0; i < n; i++){ parent.push(i); rank.push(0); }
+
+  function find(x) {
+    if(parent[x] !== x) parent[x] = find(parent[x]);
+    return parent[x];
+  }
+  function union(x, y) {
+    var px = find(x), py = find(y);
+    if(px === py) return false;
+    if(rank[px] < rank[py])      parent[px] = py;
+    else if(rank[px] > rank[py]) parent[py] = px;
+    else { parent[py] = px; rank[px]++; }
+    return true;
+  }
+
+  var mstEdges = [];
+  for(i = 0; i < edges.length; i++) {
+    if(union(edges[i].u, edges[i].v)) {
+      mstEdges.push(edges[i]);
+      if(mstEdges.length === n - 1) break;
+    }
+  }
+
+  var adj = [];
+  for(i = 0; i < n; i++) adj.push([]);
+  for(i = 0; i < mstEdges.length; i++) {
+    adj[mstEdges[i].u].push({ node: mstEdges[i].v, w: mstEdges[i].w });
+    adj[mstEdges[i].v].push({ node: mstEdges[i].u, w: mstEdges[i].w });
+  }
+
+  var visited  = new Array(n).fill(false);
+  var orderIdx = [];
+  function dfs(u) {
+    visited[u] = true;
+    orderIdx.push(u);
+    for(var k = 0; k < adj[u].length; k++) {
+      if(!visited[adj[u][k].node]) dfs(adj[u][k].node);
+    }
+  }
+  dfs(0);
+  return { order: orderIdx.map(function(idx){ return queue[idx]; }), mstEdges: mstEdges };
+}
+
+function getSortedQueue() {
+  var q = getQueue();
+  if(currentAlgo === 'astar') {
+    return q.slice().sort(function(a,b){ return astarScore(a) - astarScore(b); });
+  }
+  if(currentAlgo === 'kruskal') {
+    return kruskalMST(q).order;
+  }
+  return q;
+}
+
+// ── SET ALGORITHM ─────────────────────────────────────────────
+function setAlgo(algo) {
+  currentAlgo = algo;
+  ge('tabBFS').classList.remove('on');
+  ge('tabAstar').classList.remove('on');
+  ge('tabKruskal').classList.remove('on');
+  if(algo === 'bfs')     ge('tabBFS').classList.add('on');
+  if(algo === 'astar')   ge('tabAstar').classList.add('on');
+  if(algo === 'kruskal') ge('tabKruskal').classList.add('on');
+
+  var infoText = {
+    bfs:     'BFS processes jobs in arrival order — first come, first served. Each request is a node visited in queue order.',
+    astar:   'A* ranks jobs using: f(n) = page_weight + urgency_bonus + wait_time. Lower score = processed first.',
+    kruskal: "Kruskal's MST treats jobs as graph nodes. Edge weight = switching cost (page diff + type/priority penalty). MST gives the minimum-cost processing order."
+  };
+  ge('algoInfo').textContent = infoText[algo];
+
+  var isK = (algo === 'kruskal');
+  ge('bfsSection').style.display    = isK ? 'none'  : 'block';
+  ge('kruskalSection').style.display= isK ? 'block' : 'none';
+  ge('mstPanel').style.display      = isK ? 'block' : 'none';
+
+  renderQueue();
+  if(isK) drawKruskal();
+}
+
+// ── KRUSKAL CANVAS ────────────────────────────────────────────
+function drawKruskal() {
+  var canvas = ge('kruskalCanvas');
+  var ctx    = canvas.getContext('2d');
+  var W = canvas.width, H = canvas.height;
+  ctx.clearRect(0, 0, W, H);
+
+  var q = getQueue();
+  var n = Math.min(q.length, 8);
+  if(n === 0) {
+    ctx.fillStyle = '#ccc';
+    ctx.font      = '11px Courier New';
+    ctx.textAlign = 'center';
+    ctx.fillText('No jobs in queue', W/2, H/2);
+    ctx.textAlign = 'left';
+    return;
+  }
+
+  var mstData = kruskalMST(q.slice(0, n));
+  var mstEdges = mstData.mstEdges;
+
+  var cx = W/2, cy = H/2 - 8, r = Math.min(W, H) * 0.33;
+  var pos = [];
+  var i;
+  for(i = 0; i < n; i++) {
+    var angle = (2 * Math.PI * i / n) - Math.PI / 2;
+    pos.push({ x: cx + r * Math.cos(angle), y: cy + r * Math.sin(angle) });
+  }
+
+  // All edges (light gray)
+  for(i = 0; i < n; i++) {
+    for(var j = i+1; j < n; j++) {
+      ctx.beginPath();
+      ctx.strokeStyle = '#ebebeb';
+      ctx.lineWidth   = 1;
+      ctx.moveTo(pos[i].x, pos[i].y);
+      ctx.lineTo(pos[j].x, pos[j].y);
+      ctx.stroke();
+    }
+  }
+
+  // MST edges (green bold)
+  for(i = 0; i < mstEdges.length; i++) {
+    var e = mstEdges[i];
+    if(e.u >= n || e.v >= n) continue;
+    ctx.beginPath();
+    ctx.strokeStyle = '#2d6a4f';
+    ctx.lineWidth   = 2.5;
+    ctx.moveTo(pos[e.u].x, pos[e.u].y);
+    ctx.lineTo(pos[e.v].x, pos[e.v].y);
+    ctx.stroke();
+    var mx = (pos[e.u].x + pos[e.v].x) / 2;
+    var my = (pos[e.u].y + pos[e.v].y) / 2;
+    ctx.fillStyle  = '#2d6a4f';
+    ctx.font       = '9px Courier New';
+    ctx.textAlign  = 'center';
+    ctx.fillText(e.w, mx, my - 3);
+  }
+
+  // Nodes
+  for(i = 0; i < n; i++) {
+    var isUrgent = q[i].priority === 'Urgent';
+    ctx.beginPath();
+    ctx.arc(pos[i].x, pos[i].y, 15, 0, 2 * Math.PI);
+    ctx.fillStyle   = isUrgent ? '#e63946' : '#1a1a2e';
+    ctx.fill();
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth   = 2;
+    ctx.stroke();
+    ctx.fillStyle      = '#fff';
+    ctx.font           = 'bold 9px Courier New';
+    ctx.textAlign      = 'center';
+    ctx.textBaseline   = 'middle';
+    ctx.fillText(String(i+1).padStart(2,'0'), pos[i].x, pos[i].y);
+  }
+
+  // Legend
+  ctx.textAlign    = 'left';
+  ctx.textBaseline = 'alphabetic';
+  ctx.strokeStyle  = '#2d6a4f';
+  ctx.lineWidth    = 2.5;
+  ctx.beginPath(); ctx.moveTo(8, H-12); ctx.lineTo(22, H-12); ctx.stroke();
+  ctx.fillStyle = '#555'; ctx.font = '9px Courier New';
+  ctx.fillText('MST edge', 26, H-9);
+  ctx.beginPath(); ctx.arc(88, H-13, 5, 0, 2*Math.PI);
+  ctx.fillStyle = '#e63946'; ctx.fill();
+  ctx.fillStyle = '#555'; ctx.fillText('Urgent', 96, H-9);
+  ctx.beginPath(); ctx.arc(140, H-13, 5, 0, 2*Math.PI);
+  ctx.fillStyle = '#1a1a2e'; ctx.fill();
+  ctx.fillStyle = '#555'; ctx.fillText('Normal', 148, H-9);
+}
+
+function renderMSTResult(queue) {
+  if(!queue.length) { ge('mstResult').innerHTML = '<div class="empty">No jobs to process.</div>'; return; }
+  var mstData  = kruskalMST(queue);
+  var order    = mstData.order;
+  var mstEdges = mstData.mstEdges;
+  var totalW   = mstEdges.reduce(function(s,e){ return s+e.w; }, 0);
+  ge('mstResult').innerHTML =
+    '<div style="margin-bottom:8px;padding-bottom:8px;border-bottom:1px solid #eee;color:#888">MST total weight: <b style="color:var(--ink)">' + totalW + '</b> (minimum switching cost)</div>' +
+    order.map(function(r, i){
+      return '<div style="padding:5px 0;border-bottom:1px solid #f4f4f4;display:flex;align-items:center;gap:8px">' +
+        '<span style="font-family:var(--mono);color:#ccc;min-width:18px">' + String(i+1).padStart(2,'0') + '</span>' +
+        '<b style="flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + r.docName + '</b>' +
+        prioTag(r.priority) +
+        '<span style="font-family:var(--mono);font-size:10px;color:#aaa;flex-shrink:0">' + r.pages + 'p &middot; &#8377;' + r.cost + '</span>' +
+        '</div>';
+    }).join('');
+}
+
+// ── RENDER QUEUE ──────────────────────────────────────────────
+function renderQueue() {
+  var q = getSortedQueue();
+  ge('qCount').textContent = q.length + ' ITEMS';
+  var wrap = ge('queueList');
+
+  if(!q.length) {
+    wrap.innerHTML = '<div class="empty">Queue is empty.<br>Go to Dashboard and submit a paid request.</div>';
+    renderBFS([]);
+    return;
+  }
+
+  wrap.innerHTML = q.map(function(r, i){
+    var isProc = r.status === 'Processing';
+    var isDone = r.status === 'Done';
+    var scoreStr = currentAlgo === 'astar' ? ' &middot; score: ' + astarScore(r).toFixed(1) : '';
+    var mstStr   = currentAlgo === 'kruskal' ? ' &middot; MST' : '';
+    return '<div class="queue-item ' + (isProc?'processing':'') + ' ' + (isDone?'done':'') + '" id="qi-' + r.id + '">' +
+      '<div class="qi-num">' + String(i+1).padStart(2,'0') + '</div>' +
+      '<div class="qi-main">' +
+        '<div class="qi-name">' + r.docName + '&nbsp;' + extTag(r.ext) + '&nbsp;' + prioTag(r.priority) + '</div>' +
+        '<div class="qi-meta">' + r.id + ' &middot; ' + r.user + ' &middot; ' + r.pages + 'p&times;' + r.copies + ' &middot; ' + (r.type==='Color'?'Color':'B&W') + scoreStr + mstStr + '</div>' +
+        (isProc ? '<div class="prog-wrap"><div class="prog-bar" style="width:55%"></div></div>' : '') +
+        (isDone ? '<div class="prog-wrap"><div class="prog-bar" style="width:100%;background:var(--green)"></div></div>' : '') +
+      '</div>' +
+      '<div class="qi-right">' +
+        '<div class="qi-cost">&#8377;' + r.cost + '</div>' +
+        statusTag(r.status) +
+      '</div>' +
+    '</div>';
+  }).join('');
+
+  renderBFS(q);
+  if(currentAlgo === 'kruskal') { drawKruskal(); renderMSTResult(q); }
+}
+
+function renderBFS(queue) {
+  var wrap = ge('bfsWrap');
+  if(!queue || !queue.length) {
+    wrap.innerHTML = '<span style="font-family:var(--mono);font-size:10px;color:#ccc">No nodes yet</span>';
+    return;
+  }
+  wrap.innerHTML = queue.map(function(r, i){
+    var cls = r.status === 'Processing' ? 'current' : r.status === 'Done' ? 'visited' : '';
+    return '<div class="bfs-node ' + cls + '" title="' + r.docName + '">' + String(i+1).padStart(2,'0') + '</div>';
+  }).join('');
+}
+
+// ── RUN ALGORITHM ─────────────────────────────────────────────
+function sleep(ms){ return new Promise(function(res){ setTimeout(res, ms); }); }
+
+async function runAlgo() {
+  if(algoRunning){ showToast('Algorithm is already running!', true); return; }
+  var q = getSortedQueue().filter(function(r){ return r.status !== 'Done'; });
+  if(!q.length){ showToast('No pending jobs in queue', true); return; }
+  algoRunning = true;
+  var name = currentAlgo === 'bfs' ? 'BFS' : currentAlgo === 'astar' ? 'A*' : "Kruskal's";
+  showToast('Running ' + name + ' algorithm...');
+  for(var i = 0; i < q.length; i++) {
+    q[i].status = 'Processing';
+    renderQueue();
+    await sleep(700);
+    q[i].status = 'Done';
+    renderQueue();
+    updateStats();
+    renderMyRequests();
+    await sleep(220);
+  }
+  algoRunning = false;
+  showToast('All jobs processed successfully!');
+}
+
+function resetQueue() {
+  if(algoRunning){ showToast('Wait for algorithm to finish', true); return; }
+  requests.forEach(function(r){
+    if(r.status === 'Done' || r.status === 'Processing') r.status = 'Paid';
+  });
+  renderQueue();
+  updateStats();
+  renderMyRequests();
+  ge('mstResult').innerHTML = '';
+  showToast('Queue reset.');
+}
+
+// ── SEARCH ────────────────────────────────────────────────────
+function doSearch() {
+  var term = ge('searchInput').value.trim().toLowerCase();
+  var res  = ge('searchRes');
+  if(!term){ res.textContent = 'Enter a term to search.'; res.style.color = '#888'; return; }
+  document.querySelectorAll('.queue-item').forEach(function(el){ el.classList.remove('highlight'); });
+  var found = 0;
+  getSortedQueue().forEach(function(r){
+    var match = r.user.toLowerCase().includes(term) ||
+                r.docName.toLowerCase().includes(term) ||
+                r.id.toLowerCase().includes(term) ||
+                r.priority.toLowerCase().includes(term) ||
+                r.type.toLowerCase().includes(term);
+    var el = ge('qi-' + r.id);
+    if(match && el){ el.classList.add('highlight'); found++; }
+  });
+  if(found === 0){
+    res.textContent  = 'Linear search: 0 matches for "' + term + '"';
+    res.style.color  = 'var(--accent)';
+  } else {
+    res.textContent  = 'Linear search: ' + found + ' match' + (found>1?'es':'') + ' highlighted.';
+    res.style.color  = 'var(--green)';
+  }
+}
+
+// ================================================================
+// SEED DATA — called AFTER buildReq is defined
+// ================================================================
+(function seedData(){
+  requests.push(buildReq('CS002','Physics Notes',   'PDF', 12,1,'Black & White','A4','Normal', Date.now()-500000));
+  requests.push(buildReq('CS003','Chemistry Lab',   'DOC',  5,2,'Color',        'A4','Urgent',  Date.now()-400000));
+  requests.push(buildReq('CS001','Math Assignment', 'PDF',  3,1,'Black & White','A4','Normal', Date.now()-300000));
+  requests.push(buildReq('CS001','Project Report',  'PDF', 20,2,'Color',        'A3','Urgent',  Date.now()-200000));
+  requests.push(buildReq('CS002','History Notes',   'DOC',  8,1,'Black & White','A4','Normal', Date.now()-100000));
+  qCounter = 6;
+})();
+
+// ================================================================
+// EVENT LISTENERS — attached after DOM is ready
+// ================================================================
+window.addEventListener('DOMContentLoaded', function(){
+
+  // Login
+  ge('loginBtn').addEventListener('click', doLogin);
+  ge('rollInput').addEventListener('keydown', function(e){ if(e.key==='Enter') doLogin(); });
+  ge('passInput').addEventListener('keydown', function(e){ if(e.key==='Enter') doLogin(); });
+
+  // Dashboard nav
+  ge('dashNavSubmit').addEventListener('click', function(){ goPage('dash'); });
+  ge('dashNavQueue').addEventListener('click',  function(){ goPage('queue'); });
+  ge('dashNavLogout').addEventListener('click', doLogout);
+
+  // Queue nav
+  ge('queueNavDash').addEventListener('click',   function(){ goPage('dash'); });
+  ge('queueNavQueue').addEventListener('click',  function(){ goPage('queue'); });
+  ge('queueNavLogout').addEventListener('click', doLogout);
+
+  // File upload
+  ge('fileInput').addEventListener('change', function(e){ if(e.target.files[0]) handleFile(e.target.files[0]); });
+  ge('dropZone').addEventListener('dragover', function(e){ e.preventDefault(); ge('dropZone').classList.add('over'); });
+  ge('dropZone').addEventListener('dragleave', function(){ ge('dropZone').classList.remove('over'); });
+  ge('dropZone').addEventListener('drop', function(e){
+    e.preventDefault(); ge('dropZone').classList.remove('over');
+    if(e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]);
+  });
+  ge('removeBtn').addEventListener('click', function(e){ e.stopPropagation(); resetUpload(); });
+
+  // Cost estimate
+  ['pages','copies','ptype','psize'].forEach(function(id){
+    ge(id).addEventListener('input',  updateCostEst);
+    ge(id).addEventListener('change', updateCostEst);
+  });
+
+  // Submit & Pay
+  ge('submitBtn').addEventListener('click', openPayModal);
+  ge('cancelPayBtn').addEventListener('click', closeModal);
+  ge('confirmPayBtn').addEventListener('click', confirmPay);
+
+  // Algo tabs
+  ge('tabBFS').addEventListener('click',     function(){ setAlgo('bfs'); });
+  ge('tabAstar').addEventListener('click',   function(){ setAlgo('astar'); });
+  ge('tabKruskal').addEventListener('click', function(){ setAlgo('kruskal'); });
+
+  // Run / Reset
+  ge('runBtn').addEventListener('click',   runAlgo);
+  ge('resetBtn').addEventListener('click', resetQueue);
+
+  // Search
+  ge('searchBtn').addEventListener('click', doSearch);
+  ge('searchInput').addEventListener('keydown', function(e){ if(e.key==='Enter') doSearch(); });
+});
+</script>
+</body>
+</html>
